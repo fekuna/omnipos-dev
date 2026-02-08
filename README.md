@@ -1,5 +1,31 @@
 # OmniPOS Docker Development Setup with Air Hot-Reloading
 
+This repository serves as a meta-repository for the OmniPOS microservice architecture.
+
+## Services
+
+| Service                                                 | Description                                 | Repository                                                                     |
+| ------------------------------------------------------- | ------------------------------------------- | ------------------------------------------------------------------------------ |
+| [omnipos-gateway](../omnipos-gateway)                   | API Gateway and gRPC-Web proxy              | [omnipos-gateway](https://github.com/fekuna/omnipos-gateway)                   |
+| [omnipos-user-service](../omnipos-user-service)         | User, Merchant, and Role management         | [omnipos-user-service](https://github.com/fekuna/omnipos-user-service)         |
+| [omnipos-product-service](../omnipos-product-service)   | Product, Category, and Inventory management | [omnipos-product-service](https://github.com/fekuna/omnipos-product-service)   |
+| [omnipos-order-service](../omnipos-order-service)       | Order processing and management             | [omnipos-order-service](https://github.com/fekuna/omnipos-order-service)       |
+| [omnipos-customer-service](../omnipos-customer-service) | Customer profiles and loyalty               | [omnipos-customer-service](https://github.com/fekuna/omnipos-customer-service) |
+| [omnipos-store-service](../omnipos-store-service)       | Store and location management               | [omnipos-store-service](https://github.com/fekuna/omnipos-store-service)       |
+| [omnipos-audit-service](../omnipos-audit-service)       | Audit logging and history                   | [omnipos-audit-service](https://github.com/fekuna/omnipos-audit-service)       |
+| [omnipos-payment-service](../omnipos-payment-service)   | Payment processing integration              | [omnipos-payment-service](https://github.com/fekuna/omnipos-payment-service)   |
+
+## Shared Libraries & Development
+
+| Project                                 | Description                                    | Repository                                                     |
+| --------------------------------------- | ---------------------------------------------- | -------------------------------------------------------------- |
+| [omnipos-pkg](../omnipos-pkg)           | Shared Go packages and utilities               | [omnipos-pkg](https://github.com/fekuna/omnipos-pkg)           |
+| [omnipos-proto](../omnipos-proto)       | Protocol Buffer definitions                    | [omnipos-proto](https://github.com/fekuna/omnipos-proto)       |
+| [omnipos-dev](../omnipos-dev)           | Local development environment (Docker Compose) | [omnipos-dev](https://github.com/fekuna/omnipos-dev)           |
+| [omnipos-frontend](../omnipos-frontend) | Frontend Web Application                       | [omnipos-frontend](https://github.com/fekuna/omnipos-frontend) |
+
+---
+
 This README explains how to use Docker Compose to run the OmniPOS development environment with hot-reloading support via [Air](https://github.com/cosmtrek/air).
 
 ## Prerequisites
