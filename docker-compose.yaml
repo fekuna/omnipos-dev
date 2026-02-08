@@ -1,0 +1,314 @@
+services:
+  postgres:
+    image: postgres:16
+    container_name: omnipos_postgres
+    profiles:
+      - infra
+      - all
+    environment:
+      POSTGRES_USER: omnipos
+      POSTGRES_PASSWORD: omnipos
+    ports:
+      - "5433:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./infra/postgres-init:/docker-entrypoint-initdb.d
+    networks:
+      - omnipos-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U omnipos"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  user-service:
+    build:
+      context: ..
+      dockerfile: omnipos-user-service/Dockerfile.dev
+    container_name: omnipos_user_service
+    profiles:
+      - services
+      - user-service
+      - all
+    ports:
+      - "8080:8080" # gRPC port
+    env_file:
+      - ../omnipos-user-service/.env.docker
+    volumes:
+      # Mount source code for hot-reloading
+      - ../omnipos-user-service:/app/omnipos-user-service
+      - ../omnipos-pkg:/app/omnipos-pkg
+      - ../omnipos-proto:/app/omnipos-proto
+      # Mount Go module cache to speed up builds
+      - go_mod_cache_user:/go/pkg/mod
+    # depends_on:
+    #   postgres:
+    #     condition: service_healthy
+    networks:
+      - omnipos-net
+    restart: unless-stopped
+
+  gateway:
+    build:
+      context: ..
+      dockerfile: omnipos-gateway/Dockerfile.dev
+    container_name: omnipos_gateway
+    profiles:
+      - services
+      - gateway
+      - all
+    ports:
+      - "8081:8081" # HTTP gateway port
+    env_file:
+      - ../omnipos-gateway/.env.docker
+    environment:
+      - MERCHANT_GRPC_ADDR=omnipos_user_service:8080
+      - PRODUCT_GRPC_ADDR=omnipos_product_service:8082
+      - ORDER_GRPC_ADDR=omnipos_order_service:8083
+      - CUSTOMER_GRPC_ADDR=omnipos_customer_service:8084
+      - STORE_GRPC_ADDR=omnipos_store_service:8085
+      - AUDIT_GRPC_ADDR=omnipos_audit_service:8086
+      - APP_ENV=dev
+      - REDIS_ADDR=omnipos_redis:6379
+    volumes:
+      # Mount source code for hot-reloading
+      - ../omnipos-gateway:/app/omnipos-gateway
+      - ../omnipos-pkg:/app/omnipos-pkg
+      - ../omnipos-proto:/app/omnipos-proto
+      # Mount Go module cache to speed up builds
+      - go_mod_cache_gateway:/go/pkg/mod
+    # depends_on:
+    #   - user-service
+    networks:
+      - omnipos-net
+    restart: unless-stopped
+
+  product-service:
+    build:
+      context: ..
+      dockerfile: omnipos-product-service/Dockerfile.dev
+    container_name: omnipos_product_service
+    profiles:
+      - services
+      - product-service
+      - all
+    ports:
+      - "8082:8082"
+    env_file:
+      - ../omnipos-product-service/.env.docker
+    volumes:
+      - ../omnipos-product-service:/app/omnipos-product-service
+      - ../omnipos-pkg:/app/omnipos-pkg
+      - ../omnipos-proto:/app/omnipos-proto
+      - go_mod_cache_product:/go/pkg/mod
+    # depends_on:
+    #   postgres:
+    #     condition: service_healthy
+    networks:
+      - omnipos-net
+    restart: unless-stopped
+
+  order-service:
+    build:
+      context: ..
+      dockerfile: omnipos-order-service/Dockerfile.dev
+    container_name: omnipos_order_service
+    profiles:
+      - services
+      - order-service
+      - all
+    ports:
+      - "8083:8083"
+    env_file:
+      - ../omnipos-order-service/.env.docker
+    volumes:
+      - ../omnipos-order-service:/app/omnipos-order-service
+      - ../omnipos-pkg:/app/omnipos-pkg
+      - ../omnipos-proto:/app/omnipos-proto
+      - go_mod_cache_order:/go/pkg/mod
+    networks:
+      - omnipos-net
+    restart: unless-stopped
+
+  customer-service:
+    build:
+      context: ..
+      dockerfile: omnipos-customer-service/Dockerfile.dev
+    container_name: omnipos_customer_service
+    profiles:
+      - services
+      - customer-service
+      - all
+    ports:
+      - "8084:8084"
+    env_file:
+      - ../omnipos-customer-service/.env.docker
+    volumes:
+      - ../omnipos-customer-service:/app/omnipos-customer-service
+      - ../omnipos-pkg:/app/omnipos-pkg
+      - ../omnipos-proto:/app/omnipos-proto
+      - go_mod_cache_customer:/go/pkg/mod
+    networks:
+      - omnipos-net
+    restart: unless-stopped
+
+  store-service:
+    build:
+      context: ..
+      dockerfile: omnipos-store-service/Dockerfile.dev
+    container_name: omnipos_store_service
+    profiles:
+      - services
+      - store-service
+      - all
+    ports:
+      - "8085:8085"
+    env_file:
+      - ../omnipos-store-service/.env.docker
+    volumes:
+      - ../omnipos-store-service:/app/omnipos-store-service
+      - ../omnipos-pkg:/app/omnipos-pkg
+      - ../omnipos-proto:/app/omnipos-proto
+      - go_mod_cache_store:/go/pkg/mod
+    networks:
+      - omnipos-net
+    restart: unless-stopped
+
+  audit-service:
+    build:
+      context: ..
+      dockerfile: omnipos-audit-service/Dockerfile.dev
+    container_name: omnipos_audit_service
+    profiles:
+      - services
+      - audit-service
+      - all
+    ports:
+      - "8086:8086"
+    env_file:
+      - ../omnipos-audit-service/.env.docker
+    volumes:
+      - ../omnipos-audit-service:/app/omnipos-audit-service
+      - ../omnipos-pkg:/app/omnipos-pkg
+      - ../omnipos-proto:/app/omnipos-proto
+      - go_mod_cache_audit:/go/pkg/mod
+    depends_on:
+      mongo:
+        condition: service_healthy
+    networks:
+      - omnipos-net
+    restart: unless-stopped
+
+  # --- Infrastructure ---
+
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.6.0
+    container_name: omnipos_zookeeper
+    profiles:
+      - infra
+      - all
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+    networks:
+      - omnipos-net
+    healthcheck:
+      test: echo srvr | nc localhost 2181 || exit 1
+      interval: 10s
+      retries: 5
+
+  kafka:
+    image: confluentinc/cp-kafka:7.6.0
+    container_name: omnipos_kafka
+    profiles:
+      - infra
+      - all
+    depends_on:
+      zookeeper:
+        condition: service_healthy
+    ports:
+      - "9092:9092"
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:29092,PLAINTEXT_HOST://localhost:9092
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+    networks:
+      - omnipos-net
+    healthcheck:
+      test: nc -z localhost 9092 || exit 1
+      interval: 10s
+      retries: 5
+
+  redis:
+    image: redis:7.2-alpine
+    container_name: omnipos_redis
+    profiles:
+      - infra
+      - all
+    ports:
+      - "6379:6379"
+    command: redis-server --save 60 1 --loglevel warning
+    networks:
+      - omnipos-net
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 5
+
+  mongo:
+    image: mongo:7.0
+    container_name: omnipos_mongo
+    profiles:
+      - infra
+      - all
+    ports:
+      - "27017:27017"
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: admin
+      MONGO_INITDB_ROOT_PASSWORD: password
+    volumes:
+      - mongo_data:/data/db
+    networks:
+      - omnipos-net
+    healthcheck:
+      test: echo 'db.runCommand("ping").ok' | mongosh localhost:27017/test --quiet
+      interval: 10s
+      retries: 5
+
+  elasticsearch:
+    image: elasticsearch:8.12.0
+    container_name: omnipos_elasticsearch
+    profiles:
+      - infra
+      - all
+    ports:
+      - "9200:9200"
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false
+      - "ES_JAVA_OPTS=-Xms512m -Xmx512m"
+    mem_limit: 1g
+    networks:
+      - omnipos-net
+    healthcheck:
+      test: curl -f http://localhost:9200 || exit 1
+      interval: 10s
+      retries: 5
+
+volumes:
+  postgres_data:
+  go_mod_cache_user:
+  go_mod_cache_gateway:
+  go_mod_cache_product:
+  go_mod_cache_order:
+  go_mod_cache_customer:
+  go_mod_cache_store:
+  go_mod_cache_audit:
+  mongo_data:
+
+networks:
+  omnipos-net:
+    driver: bridge
